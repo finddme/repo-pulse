@@ -42,21 +42,20 @@ def public_repos(login, token):
     found, page = [], 1
     while True:
         batch = get(f"/users/{login}/repos?type=owner&per_page=100&page={page}", token)
-        found += [r["name"] for r in batch if not r["private"]]
+        found += [(r["id"], r["name"]) for r in batch if not r["private"]]
         if len(batch) < 100:
             return found
         page += 1
 
 
-def read_repo(login, name, token):
+def read_repo(login, repo_id, name, token):
     v = get(f"/repos/{login}/{name}/traffic/views", token)
     c = get(f"/repos/{login}/{name}/traffic/clones", token)
     days = {}
-    for kind in (v["views"], c["clones"]):
+    for i, kind in enumerate((v["views"], c["clones"])):
         for d in kind:
-            key = d["timestamp"][:10]
-            days[key] = days.get(key, 0) + d["count"]
-    return {"o": login, "n": name, "v": v["count"], "vu": v["uniques"],
+            days.setdefault(d["timestamp"][:10], [0, 0])[i] = d["count"]
+    return {"id": repo_id, "o": login, "n": name, "v": v["count"], "vu": v["uniques"],
             "c": c["count"], "cu": c["uniques"], "days": days}
 
 
@@ -66,9 +65,26 @@ def collect(config, env):
     if missing:
         raise RuntimeError("missing token: " + ", ".join(missing))
     skip = {x.lower() for x in config["exclude"]}
-    jobs = [(o, n, t) for o, t in owners for n in public_repos(o, t) if f"{o}/{n}".lower() not in skip]
+    jobs = [(o, i, n, t) for o, t in owners for i, n in public_repos(o, t) if f"{o}/{n}".lower() not in skip]
     with ThreadPoolExecutor(4) as pool:
         return list(pool.map(lambda j: read_repo(*j), jobs))
+
+
+def merge_history(history, rows):
+    """Adds the latest days to the saved daily [views, clones] of each repository.
+
+    GitHub forgets a day after two weeks. Runs overlap, so a day already saved is
+    updated, never added twice. Only repositories that are public now are kept.
+    Unique visitors and cloners are left out because daily uniques cannot be summed.
+    """
+    merged = {}
+    for r in sorted(rows, key=lambda r: (r["o"], r["n"])):
+        days = dict(history.get(str(r["id"]), {}).get("days", {}))
+        for d, new in r["days"].items():
+            if any(new):
+                days[d] = [max(a, b) for a, b in zip(days.get(d, [0, 0]), new)]
+        merged[str(r["id"])] = {"name": f'{r["o"]}/{r["n"]}', "days": dict(sorted(days.items()))}
+    return merged
 
 
 def summarize(rows, config, now):
@@ -77,7 +93,7 @@ def summarize(rows, config, now):
     days = {}
     for r in rows:
         for d, n in r["days"].items():
-            days[d] = days.get(d, 0) + n
+            days[d] = days.get(d, 0) + sum(n)
     ds = sorted(days)
     while len(ds) > 1 and not days[ds[-1]]:  # GitHub reports the latest days late
         ds.pop()
@@ -195,6 +211,9 @@ def main():
         rows = collect(config, os.environ)
     except RuntimeError as err:
         sys.exit(f"error: {err}")
+    saved = ROOT / "history.json"
+    history = merge_history(json.loads(saved.read_text()) if saved.exists() else {}, rows)
+    saved.write_text(json.dumps(history, indent=1) + "\n")
     data = summarize(rows, config, dt.datetime.now(dt.timezone.utc))
     files, markup = build(data)
     out = ROOT / "cards"
