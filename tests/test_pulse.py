@@ -42,7 +42,7 @@ class Pulse(unittest.TestCase):
 
     def test_totals_order_and_unreported_days(self):
         rows = [row("me", "a", 1, 9), row("me", "b", 5, 1, {"2026-12-23": [1, 0], "2026-12-24": [0, 2], "2026-12-25": [0, 0]}), row("org", "c", 1, 10)]
-        d = pulse.summarize(rows, CONFIG, NOW)
+        d = pulse.summarize(rows, CONFIG, NOW, {})
         self.assertEqual(d["total"], {"vu": 7, "v": 14, "cu": 20, "c": 40})
         self.assertEqual([r["n"] for r in d["top"]], ["c", "a"])
         self.assertEqual(d["days"][-1], "2026-12-24")
@@ -59,9 +59,18 @@ class Pulse(unittest.TestCase):
         new = pulse.merge_history(json.loads(json.dumps(old)), [{**row("me", "b", 1, 1), "id": 7}])
         self.assertEqual(new, {"7": {"name": "me/b", "days": {"2026-12-01": [2, 3]}}})
 
+    def test_all_time_shows_only_once_it_exceeds_two_weeks(self):
+        rows = [row("me", "a", 2, 3)]  # 4 views, 6 clones
+        for days, shown in (({"2026-12-11": [4, 6]}, False), ({"2026-12-01": [1, 0], "2026-12-11": [4, 6]}, True)):
+            files, _ = pulse.build(pulse.summarize(rows, CONFIG, NOW, {"1": {"name": "me/a", "days": days}}))
+            for name in ("head-wide-dark.svg", "head-narrow.svg"):
+                xml.dom.minidom.parseString(files[name])
+                self.assertEqual("5 since Dec 1, 2026" in files[name], shown)
+                self.assertEqual("6 since Dec 1, 2026" in files[name], shown)
+
     def test_images_are_valid_and_match_the_markup(self):
         for rows in ([], [row("me", "a.b", 0, 0), row("org", "c", 3, 1)]):
-            files, markup = pulse.build(pulse.summarize(rows, CONFIG, NOW))
+            files, markup = pulse.build(pulse.summarize(rows, CONFIG, NOW, {}))
             for svg in files.values():
                 xml.dom.minidom.parseString(svg)
             self.assertEqual(set(re.findall(r"cards/([^\"]+)", markup)), set(files))

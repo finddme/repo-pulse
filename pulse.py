@@ -87,7 +87,16 @@ def merge_history(history, rows):
     return merged
 
 
-def summarize(rows, config, now):
+def all_time(history, last_two_weeks):
+    """Returns saved totals, or None while they add nothing to the two-week numbers."""
+    days = [(d, *n) for repo in history.values() for d, n in repo["days"].items()]
+    v, c = sum(d[1] for d in days), sum(d[2] for d in days)
+    if v <= last_two_weeks["v"] and c <= last_two_weeks["c"]:
+        return None
+    return {"v": v, "c": c, "since": f"{dt.date.fromisoformat(min(days)[0]):%b %-d, %Y}"}
+
+
+def summarize(rows, config, now, history):
     def total(rs):
         return {k: sum(r[k] for r in rs) for k in KEYS}
     days = {}
@@ -100,7 +109,7 @@ def summarize(rows, config, now):
     ds = ds[-14:] or [now.date().isoformat()]
     zone = dt.timezone(dt.timedelta(hours=config["utc_offset_hours"]))
     return {
-        "title": config["title"], "total": total(rows), "days": ds,
+        "title": config["title"], "total": total(rows), "all": all_time(history, total(rows)), "days": ds,
         "accounts": [{"n": o["login"], **total([r for r in rows if r["o"] == o["login"]])} for o in config["owners"]],
         "top": sorted(rows, key=lambda r: (-r["cu"], -r["v"], r["n"]))[:config["top"]],
         "updated": f"{now.astimezone(zone):%b %-d %H:%M} {config['utc_offset_label']}",
@@ -133,13 +142,15 @@ def cols(W):
 
 
 def head(W, q, D):
-    wide = W > 600; p = Piece(W, 104 if wide else 166, q)
+    wide, saved = W > 600, D["all"]; extra = 20 if saved else 0
+    p = Piece(W, 104 + extra if wide else 166 + 2 * extra, q)
     p.o.append(f'<text x="0" y="15" font-size="14" font-weight="600" fill="{q["tx"]}">{html.escape(D["title"])}<tspan fill="{q["mu"]}" font-weight="400"> $ </tspan>repo-pulse</text>')
     p.t(W, 15, f'{fmt(D["days"][0])} – {fmt(D["days"][-1])}', "mu", 12, "end")
     n = 4 if wide else 2
     for i, (l, k, c) in enumerate((("visitors", "vu", "a"), ("views", "v", "a"), ("cloners", "cu", "b"), ("clones", "c", "b"))):
-        x, y = W / n * (i % n), 64 + i // n * 62
+        x, y = W / n * (i % n), 64 + i // n * (62 + extra)
         p.t(x, y, f"{D["total"][k]:,}", "tx", 32, w=600); p.rect(x, y + 11, 8, 8, c, 2); p.t(x + 14, y + 19, l, "mu", 12)
+        if saved and k in saved: p.t(x, y + 39, f'{saved[k]:,} since {saved["since"]}', "mu", 12)
     return p
 
 
@@ -214,7 +225,7 @@ def main():
     saved = ROOT / "history.json"
     history = merge_history(json.loads(saved.read_text()) if saved.exists() else {}, rows)
     saved.write_text(json.dumps(history, indent=1) + "\n")
-    data = summarize(rows, config, dt.datetime.now(dt.timezone.utc))
+    data = summarize(rows, config, dt.datetime.now(dt.timezone.utc), history)
     files, markup = build(data)
     out = ROOT / "cards"
     out.mkdir(exist_ok=True)
