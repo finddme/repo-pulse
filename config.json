@@ -1,0 +1,12 @@
+{
+  "title": "finddme",
+  "owners": [
+    { "login": "finddme", "token_env": "TRAFFIC_TOKEN_FINDDME" },
+    { "login": "pleasereadthisforme", "token_env": "TRAFFIC_TOKEN_PLEASEREADTHISFORME" },
+    { "login": "finddme-jomul", "token_env": "TRAFFIC_TOKEN_FINDDME_JOMUL" }
+  ],
+  "exclude": ["finddme/repo-pulse", "finddme/finddme"],
+  "top": 8,
+  "utc_offset_hours": 9,
+  "utc_offset_label": "KST"
+}
