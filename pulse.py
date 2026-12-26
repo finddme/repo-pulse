@@ -234,6 +234,7 @@ def main():
     for name, svg in files.items():
         (out / name).write_text(svg + "\n")
     (out / "card.html").write_text(markup + "\n")
+    (out / "summary.json").write_text(json.dumps({"two_weeks": data["total"], "all_time": data["all"]}, indent=1) + "\n")
     readme = ROOT / "README.md"
     readme.write_text(re.sub(r"(<!-- PULSE:START -->\n).*?(<!-- PULSE:END -->)",
                              lambda m: f"{m[1]}{markup}\n{m[2]}", readme.read_text(), flags=re.S))
