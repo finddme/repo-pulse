@@ -1,5 +1,5 @@
 import datetime as dt
-import json
+import re
 import sys
 import unittest
 import xml.dom.minidom
@@ -47,12 +47,14 @@ class Pulse(unittest.TestCase):
         self.assertEqual(d["days"][-1], "2026-12-24")
         self.assertEqual(d["updated"], "Dec 27 05:00 KST")
 
-    def test_cards_are_valid_xml_even_with_no_traffic(self):
-        for rows in ([], [row("me", "a&<b", 0, 0)]):
-            data = pulse.summarize(rows, CONFIG, NOW)
-            for w in (840, 400):
-                for theme in ("light", "dark", "auto"):
-                    xml.dom.minidom.parseString(pulse.card(w, theme, data))
+    def test_images_are_valid_and_match_the_markup(self):
+        for rows in ([], [row("me", "a.b", 0, 0), row("org", "c", 3, 1)]):
+            files, markup = pulse.build(pulse.summarize(rows, CONFIG, NOW))
+            for svg in files.values():
+                xml.dom.minidom.parseString(svg)
+            self.assertEqual(set(re.findall(r"cards/([^\"]+)", markup)), set(files))
+        self.assertIn('<a href="https://github.com/org/c"><picture>', markup)
+        self.assertIn('<a href="https://github.com/org"><picture>', markup)
 
     def test_failure_keeps_existing_cards(self):
         with mock.patch.object(pulse, "collect", side_effect=RuntimeError("GET /x returned 403")), \

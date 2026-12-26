@@ -95,55 +95,98 @@ def fmt(d):
     return dt.date.fromisoformat(d).strftime("%b %-d")
 
 
-TH={'light':dict(bg='#ffffff',bd='#d1d9e0',tx='#1f2328',mu='#59636e',ln='#e4e8ec',a='#2a78d6',b='#eb6834'),
-    'dark':dict(bg='#0d1117',bd='#30363d',tx='#f0f6fc',mu='#9198a1',ln='#262c34',a='#3987e5',b='#d95926')}
+TH = {"light": dict(bg="#ffffff", tx="#1f2328", mu="#59636e", ln="#d1d9e0", a="#1f2328", b="#818b98"),
+      "dark": dict(bg="#0d1117", tx="#f0f6fc", mu="#9198a1", ln="#30363d", a="#f0f6fc", b="#7d8590")}
+FONT = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
+AUTO = {k: f"var(--{k})" for k in TH["light"]}  # phone rows follow the system theme
+VARS = ":root{" + "".join(f"--{k}:{v};" for k, v in TH["light"].items()) + "}@media(prefers-color-scheme:dark){:root{" + "".join(f"--{k}:{v};" for k, v in TH["dark"].items()) + "}}"
 
 
-def card(W, t, data):
-    T, acc, top, ds = data["total"], data["accounts"], data["top"], data["days"]
-    q=TH[t] if t in TH else {k:f'var(--{k})' for k in TH['light']};wide=W>600;P=28 if wide else 20;R=W-P;s=[];e=html.escape
-    def tx(x,y,v,c='tx',z=13,a='start',w=400): s.append(f'<text x="{x:.1f}" y="{y:.1f}" fill="{q[c]}" font-size="{z}" text-anchor="{a}" font-weight="{w}">{e(str(v))}</text>')
-    def line(y,x1=P,x2=R): s.append(f'<path d="M{x1:.1f} {y}H{x2:.1f}" stroke="{q["ln"]}"/>')
-    def bar(x,y,w,c,i):
-        if w>0: s.append(f'<rect x="{x:.1f}" y="{y}" width="{max(w,3):.1f}" height="8" rx="2" fill="{q[c]}"/>')
-    y=P+14
-    s.append(f'<text x="{P}" y="{y}" font-size="14" font-weight="600" fill="{q["tx"]}">{e(data["title"])}<tspan fill="{q["mu"]}" font-weight="400"> $ </tspan>repo-pulse<tspan class="k" fill="{q["a"]}"> ▍</tspan></text>')
-    tx(R,y,f'{fmt(ds[0])} – {fmt(ds[-1])}','mu',12,'end')
-    y+=18;line(y)
-    # headline numbers
-    n=4 if wide else 2;cw=(R-P)/n
-    for i,(l,k,c) in enumerate((('visitors','vu','a'),('views','v','a'),('cloners','cu','b'),('clones','c','b'))):
-        x=P+cw*(i%n);yy=y+46+(i//n)*62
-        tx(x,yy,f'{T[k]:,}','tx',32,w=600)
-        s.append(f'<rect x="{x}" y="{yy+11}" width="8" height="8" rx="2" fill="{q[c]}"/>');tx(x+14,yy+19,l,'mu',12)
-    y+=46+(4//n-1)*62+60
-    c1,c2=(P+236,P+430) if wide else (P,P+(R-P)/2+8)
-    bm=110 if wide else (R-P)/2-50
-    def table(title,rs,y):
-        tx(P,y,title,'tx',13,w=600)
-        if wide:
-            tx(c1,y,'visitors','mu',12);tx(c2,y,'cloners','mu',12);tx(R-84,y,'views','mu',12,'end');tx(R,y,'clones','mu',12,'end')
-        else: y+=20;tx(c1,y,'visitors','mu',12);tx(c2,y,'cloners','mu',12)
-        y+=11;line(y);mv=max([r['vu'] for r in rs]+[1]);mc=max([r['cu'] for r in rs]+[1])
-        for i,r in enumerate(rs):
-            y+=25;tx(P,y,r['n'],'tx',13)
-            if not wide:y+=17
-            for x,k,m,c in((c1,'vu',mv,'a'),(c2,'cu',mc,'b')):
-                w=r[k]/m*bm;bar(x,y-8.5,w,c,i);tx(x+(max(w,3)+8 if r[k] else 0),y,r[k],'tx' if r[k] else 'mu',12)
-            if wide: tx(R-84,y,r['v'],'mu',12,'end');tx(R,y,r['c'],'mu',12,'end')
-            if not wide:y+=3
-        return y+38
-    y=table('accounts',acc,y);y=table('top repositories',top,y)
-    y-=12;line(y);y+=22
-    tx(P,y,'public repos, last 14 reported days' if wide else 'public repos, 14 days','mu',11);tx(R,y,'updated '+data["updated"],'mu',11,'end')
-    H=y+20
-    css="text{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}@media(prefers-reduced-motion:no-preference){.k{animation:k 1.2s steps(1) 5}}@keyframes k{50%{opacity:0}}"
-    if t not in TH:  # follows the viewer's system theme
-        root=lambda m:':root{'+''.join(f'--{k}:{v};' for k,v in TH[m].items())+'}'
-        css=root('light')+'@media(prefers-color-scheme:dark){'+root('dark')+'}'+css
-    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="{T["vu"]} visitors, {T["v"]} views, {T["cu"]} cloners, {T["c"]} clones"><style>{css}</style><rect x=".5" y=".5" width="{W-1}" height="{H-1}" rx="8" fill="{q["bg"]}" stroke="{q["bd"]}"/>{"".join(s)}</svg>'
-    svg=re.sub(r'fill="(var\(--\w+\))" stroke="(var\(--\w+\))"',r'style="fill:\1;stroke:\2"',svg)
-    return re.sub(r'(fill|stroke)="(var\(--\w+\))"',r'style="\1:\2"',svg)
+class Piece:
+    def __init__(s, W, H, q): s.W, s.H, s.q, s.o = W, H, q, []
+    def t(s, x, y, v, c="tx", z=13, a="start", w=400):
+        s.o.append(f'<text x="{x:.1f}" y="{y:.1f}" fill="{s.q[c]}" font-size="{z}" text-anchor="{a}" font-weight="{w}">{html.escape(str(v))}</text>')
+    def rect(s, x, y, w, h, c, r=0): s.o.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" rx="{r}" fill="{s.q[c]}"/>')
+    def svg(s): return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{s.W}" height="{s.H}" viewBox="0 0 {s.W} {s.H}"><style>text{{font-family:{FONT}}}</style>'
+                        f'<rect width="{s.W}" height="{s.H}" fill="{s.q["bg"]}"/>{"".join(s.o)}</svg>')
+
+
+def cols(W): return (250, 460, 116) if W > 600 else (0, W / 2 + 4, W / 2 - 52)
+
+
+def head(W, q, D):
+    wide = W > 600; p = Piece(W, 104 if wide else 166, q)
+    p.o.append(f'<text x="0" y="15" font-size="14" font-weight="600" fill="{q["tx"]}">{html.escape(D["title"])}<tspan fill="{q["mu"]}" font-weight="400"> $ </tspan>repo-pulse</text>')
+    p.t(W, 15, f'{fmt(D["days"][0])} – {fmt(D["days"][-1])}', "mu", 12, "end")
+    n = 4 if wide else 2
+    for i, (l, k, c) in enumerate((("visitors", "vu", "a"), ("views", "v", "a"), ("cloners", "cu", "b"), ("clones", "c", "b"))):
+        x, y = W / n * (i % n), 64 + i // n * 62
+        p.t(x, y, f"{D["total"][k]:,}", "tx", 32, w=600); p.rect(x, y + 11, 8, 8, c, 2); p.t(x + 14, y + 19, l, "mu", 12)
+    return p
+
+
+def section(W, q, title, note):
+    p = Piece(W, 88, q); c1, c2, _ = cols(W)
+    p.rect(0, 24, W, 2, "tx"); p.t(0, 50, title, "tx", 16, w=600); p.t(W, 50, note, "mu", 12, "end")
+    p.t(c1, 76, "visitors", "mu", 12); p.t(c2, 76, "cloners", "mu", 12)
+    if W > 600: p.t(W - 84, 76, "views", "mu", 12, "end"); p.t(W, 76, "clones", "mu", 12, "end")
+    p.rect(0, 86, W, 1, "ln")
+    return p
+
+
+def row(W, q, r, mv, mc):
+    wide = W > 600; p = Piece(W, 27 if wide else 45, q); c1, c2, bm = cols(W); y = 18 if wide else 35
+    p.o.append(f'<text x="0" y="18" font-size="13" fill="{q["tx"]}">{html.escape(r["n"])}<tspan fill="{q["mu"]}" dx="6">↗</tspan></text>')
+    for x, k, m, c in ((c1, "vu", mv, "a"), (c2, "cu", mc, "b")):
+        w = max(r[k] / m * bm, 3) if r[k] else 0
+        if w: p.rect(x, y - 8.5, w, 8, c, 2)
+        p.t(x + (w + 8 if w else 0), y, r[k], "tx" if w else "mu", 12)
+    if wide: p.t(W - 84, y, r["v"], "mu", 12, "end"); p.t(W, y, r["c"], "mu", 12, "end")
+    return p
+
+
+def foot(W, q, D):
+    p = Piece(W, 40, q); p.t(0, 30, "public repos, 14 days", "mu", 11); p.t(W, 30, "updated " + D["updated"], "mu", 11, "end"); return p
+
+
+def describe(r):
+    return f'{r["vu"]} visitors, {r["cu"]} cloners, {r["v"]} views, {r["c"]} clones'
+
+
+def pieces(D):
+    """Yields (file name, link, alt text, draw function) from top to bottom."""
+    def rows(rs, prefix, path):
+        mv, mc = (max([r[k] for r in rs] + [1]) for k in ("vu", "cu"))
+        for r in rs:
+            yield (prefix + path(r).replace("/", "-"), "https://github.com/" + path(r), f'{r["n"]}: {describe(r)}',
+                   lambda W, q, r=r: row(W, q, r, mv, mc))
+    A, R = D["accounts"], D["top"]
+    yield "head", "https://github.com/finddme/repo-pulse", describe(D["total"]), lambda W, q: head(W, q, D)
+    yield "accounts", None, "Accounts", lambda W, q: section(W, q, "Accounts", len(A))
+    yield from rows(A, "account-", lambda r: r["n"])
+    yield "top", None, "Top repositories", lambda W, q: section(W, q, "Top repositories", len(R))
+    yield from rows(R, "repo-", lambda r: f'{r["o"]}/{r["n"]}')
+    yield "foot", None, "Updated " + D["updated"], lambda W, q: foot(W, q, D)
+
+
+def build(D):
+    """Returns the image files and the markup that stacks them.
+
+    An image can carry only one link, so every row is its own image. The phone
+    version is one file for both themes: when a viewer pins a theme, GitHub
+    rewrites any <source> that mentions a color scheme and drops its max-width.
+    """
+    files, markup = {}, []
+    for name, href, alt, draw in pieces(D):
+        for theme in TH:
+            files[f"{name}-wide-{theme}.svg"] = draw(840, TH[theme]).svg()
+        narrow = re.sub(r'fill="(var\(--\w+\))"', r'style="fill:\1"', draw(400, AUTO).svg())
+        files[f"{name}-narrow.svg"] = narrow.replace("<style>", "<style>" + VARS)
+        pic = (f'<picture><source media="(max-width: 600px)" srcset="cards/{name}-narrow.svg">'
+               f'<source media="(prefers-color-scheme: dark)" srcset="cards/{name}-wide-dark.svg">'
+               f'<img align="top" width="100%" alt="{html.escape(alt)}" src="cards/{name}-wide-light.svg"></picture>')
+        markup.append(f'<a href="{href}">{pic}</a>' if href else pic)
+    return files, "".join(markup)
 
 
 def main():
@@ -153,12 +196,17 @@ def main():
     except RuntimeError as err:
         sys.exit(f"error: {err}")
     data = summarize(rows, config, dt.datetime.now(dt.timezone.utc))
+    files, markup = build(data)
     out = ROOT / "cards"
     out.mkdir(exist_ok=True)
-    # One phone card for both themes: when a viewer pins a theme, GitHub rewrites any
-    # <source> that mentions a color scheme and drops its max-width condition.
-    for name, width, theme in (("wide-light", 840, "light"), ("wide-dark", 840, "dark"), ("narrow", 400, "auto")):
-        (out / f"traffic-{name}.svg").write_text(card(width, theme, data) + "\n")
+    for old in out.glob("*.svg"):
+        old.unlink()
+    for name, svg in files.items():
+        (out / name).write_text(svg + "\n")
+    (out / "card.html").write_text(markup + "\n")
+    readme = ROOT / "README.md"
+    readme.write_text(re.sub(r"(<!-- PULSE:START -->\n).*?(<!-- PULSE:END -->)",
+                             lambda m: f"{m[1]}{markup}\n{m[2]}", readme.read_text(), flags=re.S))
     print(f"{len(rows)} public repositories, totals {data['total']}")
 
 
