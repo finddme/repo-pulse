@@ -8,6 +8,7 @@ import datetime as dt
 import html
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -100,7 +101,7 @@ TH={'light':dict(bg='#ffffff',bd='#d1d9e0',tx='#1f2328',mu='#59636e',ln='#e4e8ec
 
 def card(W, t, data):
     T, acc, top, ds = data["total"], data["accounts"], data["top"], data["days"]
-    q=TH[t];wide=W>600;P=28 if wide else 20;R=W-P;s=[];e=html.escape
+    q=TH[t] if t in TH else {k:f'var(--{k})' for k in TH['light']};wide=W>600;P=28 if wide else 20;R=W-P;s=[];e=html.escape
     def tx(x,y,v,c='tx',z=13,a='start',w=400): s.append(f'<text x="{x:.1f}" y="{y:.1f}" fill="{q[c]}" font-size="{z}" text-anchor="{a}" font-weight="{w}">{e(str(v))}</text>')
     def line(y,x1=P,x2=R): s.append(f'<path d="M{x1:.1f} {y}H{x2:.1f}" stroke="{q["ln"]}"/>')
     def bar(x,y,w,c,i):
@@ -137,7 +138,12 @@ def card(W, t, data):
     tx(P,y,'public repos, last 14 reported days' if wide else 'public repos, 14 days','mu',11);tx(R,y,'updated '+data["updated"],'mu',11,'end')
     H=y+20
     css="text{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace}@media(prefers-reduced-motion:no-preference){.k{animation:k 1.2s steps(1) 5}}@keyframes k{50%{opacity:0}}"
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="{T["vu"]} visitors, {T["v"]} views, {T["cu"]} cloners, {T["c"]} clones"><style>{css}</style><rect x=".5" y=".5" width="{W-1}" height="{H-1}" rx="8" fill="{q["bg"]}" stroke="{q["bd"]}"/>{"".join(s)}</svg>'
+    if t not in TH:  # follows the viewer's system theme
+        root=lambda m:':root{'+''.join(f'--{k}:{v};' for k,v in TH[m].items())+'}'
+        css=root('light')+'@media(prefers-color-scheme:dark){'+root('dark')+'}'+css
+    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="{T["vu"]} visitors, {T["v"]} views, {T["cu"]} cloners, {T["c"]} clones"><style>{css}</style><rect x=".5" y=".5" width="{W-1}" height="{H-1}" rx="8" fill="{q["bg"]}" stroke="{q["bd"]}"/>{"".join(s)}</svg>'
+    svg=re.sub(r'fill="(var\(--\w+\))" stroke="(var\(--\w+\))"',r'style="fill:\1;stroke:\2"',svg)
+    return re.sub(r'(fill|stroke)="(var\(--\w+\))"',r'style="\1:\2"',svg)
 
 
 def main():
@@ -149,9 +155,10 @@ def main():
     data = summarize(rows, config, dt.datetime.now(dt.timezone.utc))
     out = ROOT / "cards"
     out.mkdir(exist_ok=True)
-    for name, width in (("wide", 840), ("narrow", 400)):
-        for theme in TH:
-            (out / f"traffic-{name}-{theme}.svg").write_text(card(width, theme, data) + "\n")
+    # One phone card for both themes: when a viewer pins a theme, GitHub rewrites any
+    # <source> that mentions a color scheme and drops its max-width condition.
+    for name, width, theme in (("wide-light", 840, "light"), ("wide-dark", 840, "dark"), ("narrow", 400, "auto")):
+        (out / f"traffic-{name}.svg").write_text(card(width, theme, data) + "\n")
     print(f"{len(rows)} public repositories, totals {data['total']}")
 
 

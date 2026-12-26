@@ -51,7 +51,8 @@ class Pulse(unittest.TestCase):
         for rows in ([], [row("me", "a&<b", 0, 0)]):
             data = pulse.summarize(rows, CONFIG, NOW)
             for w in (840, 400):
-                xml.dom.minidom.parseString(pulse.card(w, "dark", data))
+                for theme in ("light", "dark", "auto"):
+                    xml.dom.minidom.parseString(pulse.card(w, theme, data))
 
     def test_failure_keeps_existing_cards(self):
         with mock.patch.object(pulse, "collect", side_effect=RuntimeError("GET /x returned 403")), \
