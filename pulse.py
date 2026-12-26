@@ -86,7 +86,7 @@ def summarize(rows, config, now):
     return {
         "title": config["title"], "total": total(rows), "days": ds,
         "accounts": [{"n": o["login"], **total([r for r in rows if r["o"] == o["login"]])} for o in config["owners"]],
-        "top": sorted(rows, key=lambda r: (-r["vu"], -r["cu"], r["n"]))[:config["top"]],
+        "top": sorted(rows, key=lambda r: (-r["cu"], -r["v"], r["n"]))[:config["top"]],
         "updated": f"{now.astimezone(zone):%b %-d %H:%M} {config['utc_offset_label']}",
     }
 
@@ -111,7 +111,9 @@ class Piece:
                         f'<rect width="{s.W}" height="{s.H}" fill="{s.q["bg"]}"/>{"".join(s.o)}</svg>')
 
 
-def cols(W): return (250, 460, 116) if W > 600 else (0, W / 2 + 4, W / 2 - 52)
+def cols(W):
+    """Returns where the cloner bars start, their longest width, and the right edge of the views column."""
+    return (250, 330, W - 84) if W > 600 else (0, W / 2 + 10, W - 70)
 
 
 def head(W, q, D):
@@ -126,22 +128,20 @@ def head(W, q, D):
 
 
 def section(W, q, title, note):
-    p = Piece(W, 88, q); c1, c2, _ = cols(W)
+    p = Piece(W, 88, q); x, _, views = cols(W)
     p.rect(0, 24, W, 2, "tx"); p.t(0, 50, title, "tx", 16, w=600); p.t(W, 50, note, "mu", 12, "end")
-    p.t(c1, 76, "visitors", "mu", 12); p.t(c2, 76, "cloners", "mu", 12)
-    if W > 600: p.t(W - 84, 76, "views", "mu", 12, "end"); p.t(W, 76, "clones", "mu", 12, "end")
+    p.t(x, 76, "cloners", "mu", 12); p.t(views, 76, "views", "mu", 12, "end"); p.t(W, 76, "clones", "mu", 12, "end")
     p.rect(0, 86, W, 1, "ln")
     return p
 
 
-def row(W, q, r, mv, mc):
-    wide = W > 600; p = Piece(W, 27 if wide else 45, q); c1, c2, bm = cols(W); y = 18 if wide else 35
+def row(W, q, r, most):
+    wide = W > 600; p = Piece(W, 27 if wide else 45, q); x, longest, views = cols(W); y = 18 if wide else 35
     p.o.append(f'<text x="0" y="18" font-size="13" fill="{q["tx"]}">{html.escape(r["n"])}<tspan fill="{q["mu"]}" dx="6">↗</tspan></text>')
-    for x, k, m, c in ((c1, "vu", mv, "a"), (c2, "cu", mc, "b")):
-        w = max(r[k] / m * bm, 3) if r[k] else 0
-        if w: p.rect(x, y - 8.5, w, 8, c, 2)
-        p.t(x + (w + 8 if w else 0), y, r[k], "tx" if w else "mu", 12)
-    if wide: p.t(W - 84, y, r["v"], "mu", 12, "end"); p.t(W, y, r["c"], "mu", 12, "end")
+    w = max(r["cu"] / most * longest, 3) if r["cu"] else 0
+    if w: p.rect(x, y - 8.5, w, 8, "b", 2)
+    p.t(x + (w + 8 if w else 0), y, r["cu"], "tx" if w else "mu", 12)
+    p.t(views, y, r["v"], "mu", 12, "end"); p.t(W, y, r["c"], "mu", 12, "end")
     return p
 
 
@@ -150,18 +150,18 @@ def foot(W, q, D):
 
 
 def describe(r):
-    return f'{r["vu"]} visitors, {r["cu"]} cloners, {r["v"]} views, {r["c"]} clones'
+    return f'{r["cu"]} cloners, {r["v"]} views, {r["c"]} clones'
 
 
 def pieces(D):
     """Yields (file name, link, alt text, draw function) from top to bottom."""
     def rows(rs, prefix, path):
-        mv, mc = (max([r[k] for r in rs] + [1]) for k in ("vu", "cu"))
+        most = max([r["cu"] for r in rs] + [1])
         for r in rs:
             yield (prefix + path(r).replace("/", "-"), "https://github.com/" + path(r), f'{r["n"]}: {describe(r)}',
-                   lambda W, q, r=r: row(W, q, r, mv, mc))
+                   lambda W, q, r=r: row(W, q, r, most))
     A, R = D["accounts"], D["top"]
-    yield "head", "https://github.com/finddme/repo-pulse", describe(D["total"]), lambda W, q: head(W, q, D)
+    yield "head", "https://github.com/finddme/repo-pulse", f'{D["total"]["vu"]} visitors, {describe(D["total"])}', lambda W, q: head(W, q, D)
     yield "accounts", None, "Accounts", lambda W, q: section(W, q, "Accounts", len(A))
     yield from rows(A, "account-", lambda r: r["n"])
     yield "top", None, "Top repositories", lambda W, q: section(W, q, "Top repositories", len(R))

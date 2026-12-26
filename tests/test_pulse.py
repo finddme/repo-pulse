@@ -43,7 +43,7 @@ class Pulse(unittest.TestCase):
         rows = [row("me", "a", 1, 9), row("me", "b", 5, 1, {"2026-12-23": 1, "2026-12-24": 2, "2026-12-25": 0}), row("org", "c", 1, 10)]
         d = pulse.summarize(rows, CONFIG, NOW)
         self.assertEqual(d["total"], {"vu": 7, "v": 14, "cu": 20, "c": 40})
-        self.assertEqual([r["n"] for r in d["top"]], ["b", "c"])
+        self.assertEqual([r["n"] for r in d["top"]], ["c", "a"])
         self.assertEqual(d["days"][-1], "2026-12-24")
         self.assertEqual(d["updated"], "Dec 27 05:00 KST")
 
